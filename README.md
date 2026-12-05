@@ -3,9 +3,9 @@
 ## 使用
 
 ```bash
-wget -O ss-rust.sh --no-check-certificate https://raw.githubusercontent.com/xOS/Shadowsocks-Rust/master/ss-rust.sh && chmod +x ss-rust.sh && ./ss-rust.sh
+wget -O ss-rust.sh --no-check-certificate https://raw.githubusercontent.com/rockszq/Shadowsocks-Rust/master/ss-rust.sh && chmod +x ss-rust.sh && ./ss-rust.sh
 ```
 
 ## Star 历史
 
-[![Star History Chart](https://api.star-history.com/svg?repos=xOS/Shadowsocks-Rust&type=Date)](https://www.star-history.com/#xOS/Shadowsocks-Rust&Date)
+[![Star History Chart](https://api.star-history.com/svg?repos=rockszq/Shadowsocks-Rust&type=Date)](https://www.star-history.com/#rockszq/Shadowsocks-Rust&Date)

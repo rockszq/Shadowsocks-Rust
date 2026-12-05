@@ -10,7 +10,7 @@ export PATH
 #=================================================
 
 # 当前脚本版本号
-sh_ver="1.5.4"
+sh_ver="1.5.5"
 
 # Shadowsocks Rust 相关路径
 SS_Folder="/etc/ss-rust"
@@ -42,6 +42,25 @@ check_root(){
 check_sys(){
 	if [[ -f /etc/redhat-release ]]; then
 		release="centos"
+	elif [[ -f /etc/os-release ]]; then
+		# Modern systemd distributions: prefer os-release ID / ID_LIKE.
+		local ID="" ID_LIKE=""
+		. /etc/os-release
+		case "${ID}" in
+			debian|raspbian)                 release="debian" ;;
+			ubuntu)                          release="ubuntu" ;;
+			centos|rhel|rocky|almalinux)     release="centos" ;;
+			*)
+				case " ${ID_LIKE} " in
+					*debian*|*raspbian*)     release="debian" ;;
+					*ubuntu*)                release="ubuntu" ;;
+					*rhel*|*centos*|*fedora*) release="centos" ;;
+				esac
+				;;
+		esac
+	fi
+	if [[ -n "${release}" ]]; then
+		:
 	elif cat /etc/issue | grep -q -E -i "debian"; then
 		release="debian"
 	elif cat /etc/issue | grep -q -E -i "ubuntu"; then
@@ -154,7 +173,7 @@ stable_download() {
 		rm -rf "shadowsocks-${new_ver}.${arch}-unknown-linux-gnu.tar.xz"
         chmod +x ssserver
 	    mv -f ssserver "${SS_File}"
-	    rm sslocal ssmanager ssservice ssurl
+	    rm -f sslocal ssmanager ssservice ssurl
 	    echo "${new_ver}" > ${SS_Now_ver_File}
 
         echo -e "${Info} Shadowsocks Rust 主程序下载安装完毕！"
@@ -180,7 +199,7 @@ backup_download() {
 		rm -rf "shadowsocks-v1.14.1.${arch}-unknown-linux-gnu.tar.xz"
 		chmod +x ssserver
 	    mv -f ssserver "${SS_File}"
-	    rm sslocal ssmanager ssservice ssurl
+	    rm -f sslocal ssmanager ssservice ssurl
 		echo "v1.14.1" > ${SS_Now_ver_File}
 		echo -e "${Info} Shadowsocks Rust 备份源(旧版本) 主程序下载安装完毕！"
 		return 0
@@ -189,7 +208,7 @@ backup_download() {
 
 download() {
 	if [[ ! -e "${SS_Folder}" ]]; then
-		mkdir "${SS_Folder}"
+		mkdir -p "${SS_Folder}"
 	# else
 		# [[ -e "${SS_File}" ]] && rm -rf "${SS_File}"
 	fi
@@ -202,13 +221,16 @@ download() {
 # Shadow TLS 官方源下载
 stable_download_stls() {
 	echo -e "${Info} 默认开始下载官方源 Shadow TLS ……"
-	wget --no-check-certificate -N "https://github.com/ihciah/shadow-tls/releases/download/${stls_new_ver}/shadow-tls-${arch}-unknown-linux-musl"
-	if [[ ! -e "shadow-tls-${arch}-unknown-linux-musl" ]]; then
+	# shadow-tls target triple differs on arm: arm-unknown-linux-musleabi
+	local stls_target="unknown-linux-musl"
+	[[ "${arch}" == "arm" ]] && stls_target="unknown-linux-musleabi"
+	wget --no-check-certificate -N "https://github.com/ihciah/shadow-tls/releases/download/${stls_new_ver}/shadow-tls-${arch}-${stls_target}"
+	if [[ ! -e "shadow-tls-${arch}-${stls_target}" ]]; then
 		echo -e "${Error} Shadow TLS 官方源下载失败！"
 		return 1 && exit 1
 	else
-		chmod +x "shadow-tls-${arch}-unknown-linux-musl"
-		mv -f "shadow-tls-${arch}-unknown-linux-musl" "${STLS_File}"
+		chmod +x "shadow-tls-${arch}-${stls_target}"
+		mv -f "shadow-tls-${arch}-${stls_target}" "${STLS_File}"
 		echo "${stls_new_ver}" > ${STLS_Now_ver_File}
 		echo -e "${Info} Shadow TLS 主程序下载安装完毕！"
 		return 0
@@ -217,7 +239,7 @@ stable_download_stls() {
 
 download_stls() {
 	if [[ ! -e "${STLS_Folder}" ]]; then
-		mkdir "${STLS_Folder}"
+		mkdir -p "${STLS_Folder}"
 	fi
 	stable_download_stls
 }
@@ -667,7 +689,7 @@ set_cipher(){
 	elif [[ ${cipher} == "10" ]]; then
 		cipher="camellia-256-cfb"
 	elif [[ ${cipher} == "11" ]]; then
-		cipher="arc4-md5"
+		cipher="rc4-md5"
 	elif [[ ${cipher} == "12" ]]; then
 		cipher="chacha20-ietf"
 	elif [[ ${cipher} == "13" ]]; then
@@ -1502,14 +1524,14 @@ update_stls(){
 # 脚本更新函数
 update_sh(){
 	echo -e "当前版本为 [ ${sh_ver} ]，开始检测最新版本..."
-	sh_new_ver=$(wget --no-check-certificate -qO- "https://raw.githubusercontent.com/xOS/Shadowsocks-Rust/master/ss-rust.sh"|grep 'sh_ver="'|awk -F "=" '{print $NF}'|sed 's/\"//g'|head -1)
+	sh_new_ver=$(wget --no-check-certificate -qO- "https://raw.githubusercontent.com/rockszq/Shadowsocks-Rust/master/ss-rust.sh"|grep 'sh_ver="'|awk -F "=" '{print $NF}'|sed 's/\"//g'|head -1)
 	[[ -z ${sh_new_ver} ]] && echo -e "${Error} 检测最新版本失败 !" && start_menu
 	if [[ ${sh_new_ver} != ${sh_ver} ]]; then
 		echo -e "发现新版本[ ${sh_new_ver} ]，是否更新？[Y/n]"
 		read -p "(默认：y)：" yn
 		[[ -z "${yn}" ]] && yn="y"
 		if [[ ${yn} == [Yy] ]]; then
-			wget -O ss-rust.sh --no-check-certificate https://raw.githubusercontent.com/xOS/Shadowsocks-Rust/master/ss-rust.sh && chmod +x ss-rust.sh
+			wget -O ss-rust.sh --no-check-certificate https://raw.githubusercontent.com/rockszq/Shadowsocks-Rust/master/ss-rust.sh && chmod +x ss-rust.sh
 			echo -e "脚本已更新为最新版本[ ${sh_new_ver} ]！"
 			echo -e "3s后执行新脚本"
 			sleep 3s
