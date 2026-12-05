@@ -158,19 +158,19 @@ check_ver_comparison(){
 # 官方源
 stable_download() {
 	echo -e "${Info} 默认开始下载官方源 Shadowsocks Rust ……"
-	wget --no-check-certificate -N "https://github.com/shadowsocks/shadowsocks-rust/releases/download/${new_ver}/shadowsocks-${new_ver}.${arch}-unknown-linux-gnu.tar.xz"
-	if [[ ! -e "shadowsocks-${new_ver}.${arch}-unknown-linux-gnu.tar.xz" ]]; then
+	wget --no-check-certificate -N "https://github.com/shadowsocks/shadowsocks-rust/releases/download/${new_ver}/shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz"
+	if [[ ! -e "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz" ]]; then
 		echo -e "${Error} Shadowsocks Rust 官方源下载失败！"
 		return 1 && exit 1
 	else
-		tar -xvf "shadowsocks-${new_ver}.${arch}-unknown-linux-gnu.tar.xz"
+		tar -xvf "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz"
 	fi
 	if [[ ! -e "ssserver" ]]; then
 		echo -e "${Error} Shadowsocks Rust 解压失败！"
 		echo -e "${Error} Shadowsocks Rust 安装失败 !"
 		return 1 && exit 1
 	else
-		rm -rf "shadowsocks-${new_ver}.${arch}-unknown-linux-gnu.tar.xz"
+		rm -rf "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz"
         chmod +x ssserver
 	    mv -f ssserver "${SS_File}"
 	    rm -f sslocal ssmanager ssservice ssurl
@@ -361,12 +361,11 @@ Type=simple
 User=root
 Restart=on-failure
 RestartSec=5s
-DynamicUser=true
 ExecStartPre=/bin/sh -c 'ulimit -n 51200'
 ExecStart=${SS_File} -c ${SS_Conf}
 [Install]
 WantedBy=multi-user.target" > /etc/systemd/system/ss-rust.service
-systemctl enable --now ss-rust
+systemctl enable ss-rust
 	echo -e "${Info} Shadowsocks Rust 服务配置完成！"
 }
 
@@ -402,13 +401,13 @@ installation_dependency(){
 		apt-get update
 		apt-get install jq gzip wget curl unzip xz-utils openssl -y
 	fi
-	\cp -f /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+	ln -sf /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
 }
 
 write_config(){
 	cat > ${SS_Conf}<<-EOF
 {
-    "server": "::",
+    "server": "0.0.0.0",
     "server_port": ${port},
     "password": "${password}",
     "method": "${cipher}",
