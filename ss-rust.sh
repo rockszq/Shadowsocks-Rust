@@ -18,6 +18,9 @@ SS_File="/usr/local/bin/ss-rust"
 SS_Conf="/etc/ss-rust/config.json"
 SS_Now_ver_File="/etc/ss-rust/ver.txt"
 
+# 内置默认版本（GitHub API 与 Releases 页面均不可用时使用）
+SS_Default_Ver="v1.25.0"
+
 # BBR 配置文件
 BBR_Local="/etc/sysctl.d/local.conf"
 
@@ -130,8 +133,15 @@ check_status(){
 }
 
 check_new_ver(){
-	new_ver=$(wget -qO- https://api.github.com/repos/shadowsocks/shadowsocks-rust/releases| jq -r '[.[] | select(.prerelease == false) | select(.draft == false) | .tag_name] | .[0]')
-	[[ -z ${new_ver} ]] && echo -e "${Error} Shadowsocks Rust 最新版本获取失败！" && exit 1
+	new_ver=$(wget -qO- --timeout=15 --tries=2 https://api.github.com/repos/shadowsocks/shadowsocks-rust/releases 2>/dev/null| jq -r '[.[] | select(.prerelease == false) | select(.draft == false) | .tag_name] | .[0]' 2>/dev/null)
+	if [[ -z ${new_ver} ]] || [[ ${new_ver} == "null" ]]; then
+		echo -e "${Tip} GitHub API 获取版本失败，尝试解析 Releases 页面跳转……"
+		new_ver=$(wget -S --max-redirect=0 --timeout=15 --tries=2 -qO /dev/null "https://github.com/shadowsocks/shadowsocks-rust/releases/latest" 2>&1| grep -i '^  Location:' | grep -oE 'v[0-9]+\.[0-9]+\.[0-9]+' | head -1)
+	fi
+	if [[ -z ${new_ver} ]]; then
+		echo -e "${Tip} Releases 页面解析失败，使用内置默认版本 [ ${SS_Default_Ver} ]"
+		new_ver="${SS_Default_Ver}"
+	fi
 	echo -e "${Info} 检测到 Shadowsocks Rust 最新版本为 [ ${new_ver} ]"
 }
 
@@ -158,11 +168,23 @@ check_ver_comparison(){
 # 官方源
 stable_download() {
 	echo -e "${Info} 默认开始下载官方源 Shadowsocks Rust ……"
-	wget --no-check-certificate -N "https://github.com/shadowsocks/shadowsocks-rust/releases/download/${new_ver}/shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz"
+	wget --no-check-certificate -N --timeout=15 --tries=2 "https://github.com/shadowsocks/shadowsocks-rust/releases/download/${new_ver}/shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz"
 	if [[ ! -e "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz" ]]; then
-		echo -e "${Error} Shadowsocks Rust 官方源下载失败！"
+		echo -e "${Error} Shadowsocks Rust 官方源下载失败！请检查网络或 GitHub 访问情况后重试！"
 		return 1 && exit 1
 	else
+		if wget --no-check-certificate -q -N --timeout=15 --tries=2 "https://github.com/shadowsocks/shadowsocks-rust/releases/download/${new_ver}/shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz.sha256"; then
+			if sha256sum -c "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz.sha256" &>/dev/null; then
+				echo -e "${Info} SHA256 校验通过"
+			else
+				echo -e "${Error} Shadowsocks Rust 压缩包 SHA256 校验失败！"
+				rm -f "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz" "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz.sha256"
+				return 1 && exit 1
+			fi
+		else
+			echo -e "${Tip} 未获取到 SHA256 校验文件，跳过校验"
+		fi
+		rm -f "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz.sha256"
 		tar -xvf "shadowsocks-${new_ver}.${arch}-unknown-linux-musl.tar.xz"
 	fi
 	if [[ ! -e "ssserver" ]]; then
